@@ -24,6 +24,7 @@ data/
 .env*
 router.txt
 printer.txt
+LinkGauge-Router-*.txt
 .vs/
 .vscode/
 .idea/

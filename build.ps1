@@ -90,6 +90,7 @@ try {
         }
         & node "$root\tests\meter.js"
         if ($LASTEXITCODE -ne 0) { throw 'Dashboard test failed.' }
+        & "$root\tools\router-info\build.ps1" -Test
     }
 
     $files = Get-ChildItem -LiteralPath $app -File -Recurse | ForEach-Object { $_.FullName.Substring($app.Length+1) }

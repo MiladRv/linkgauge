@@ -56,6 +56,8 @@ A quiet connection can show **0 Kbps** and still score **95/100**. Use **Speed T
 
 ## Optional router integrations
 
+**Want support for a different router?** Use [LinkGauge Router Info](tools/router-info/) on a Windows PC connected to it. The portable tool previews a short report that you can edit and save without installing LinkGauge or signing in. Review the text before sharing it.
+
 | Connection | What to expect |
 | --- | --- |
 | Hotspot, Ethernet or Wi-Fi | Quality checks, history and adapter rates when Windows exposes a supported adapter. Gateway detection uses the local landing page and UPnP. |
