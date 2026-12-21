@@ -14,7 +14,7 @@ using System.Xml.Linq;
 
 [assembly: AssemblyTitle("LinkGauge Router Info")]
 [assembly: AssemblyProduct("LinkGauge Router Info")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace LinkGauge.RouterInfo
 {
@@ -54,8 +54,9 @@ namespace LinkGauge.RouterInfo
             if (Model != null && Model.StartsWith("TL-", StringComparison.OrdinalIgnoreCase)) Brand = "TP-Link";
             Brand = Brand ?? Assigned(html,"manufacturer|manufacturerName|vendorName");
             Model = Assigned(html,"modelName|modelNumber|productModel|productName|deviceModel") ?? Model;
-            Hardware = Assigned(html,"hardwareVersion|hardwareVer|hwVersion|hwVer|hardware_version");
-            Firmware = Assigned(html,"firmwareVersion|softwareVersion|firmwareVer|fwVersion|software_version|firmware_version");
+            Versions versions = Versions.FromPage(html);
+            Hardware = versions.Hardware;
+            Firmware = versions.Firmware;
         }
 
         static string Tag(XElement parent, params string[] names)
@@ -90,8 +91,9 @@ namespace LinkGauge.RouterInfo
             if (model != null && (Model == null || model.Any(Char.IsDigit))) Model = model;
             Number = Tag(device, "modelNumber");
             if (Model == null) Model = Number;
-            Hardware = Tag(device, "hardwareVersion", "hardwareRevision") ?? Hardware;
-            Firmware = Tag(device, "firmwareVersion", "softwareVersion") ?? Firmware;
+            Versions versions = Versions.FromDevice(device);
+            Hardware = versions.Hardware ?? Hardware;
+            Firmware = versions.Firmware ?? Firmware;
             foreach (var service in device.Descendants().Where(e => e.Name.LocalName == "serviceType"))
             {
                 var m = Regex.Match(service.Value.Trim(),
@@ -111,7 +113,7 @@ namespace LinkGauge.RouterInfo
         internal string Render()
         {
             var b = new StringBuilder();
-            b.AppendLine("LinkGauge Router Info 1.0");
+            b.AppendLine("LinkGauge Router Info 1.1");
             b.AppendLine("--------------------------------------------");
             Row(b, "Manufacturer", Brand);
             Row(b, "Model", Model);
@@ -220,7 +222,7 @@ namespace LinkGauge.RouterInfo
             r.CookieContainer = null;
             r.KeepAlive = false;
             r.Timeout = r.ReadWriteTimeout = 2500;
-            r.UserAgent = "LinkGauge-RouterInfo/1.0";
+            r.UserAgent = "LinkGauge-RouterInfo/1.1";
             status = 0;
             using (var response = (HttpWebResponse)r.GetResponse())
             {

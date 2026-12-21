@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Test)
+param([switch]$Test, [switch]$TestOcr)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -17,12 +17,22 @@ try {
     Invoke-RouterCompiler /out:MakeIcon.exe "$root\desktop\Icon.cs"
     & "$work\MakeIcon.exe" "$work\Router.ico"
     if ($LASTEXITCODE -ne 0) { throw 'Icon failed' }
-    $inputs = @('/r:System.Xml.Linq.dll',"$PSScriptRoot\RouterInfo.cs","$PSScriptRoot\ConsoleApp.cs")
+    $meta = Join-Path $env:WINDIR 'System32\WinMetadata'
+    $inputs = @('Foundation','Media','Graphics','Globalization','Storage') | ForEach-Object { "/r:$meta\Windows.$_.winmd" }
+    foreach ($lib in @('System.Runtime','System.Runtime.InteropServices.WindowsRuntime','System.Runtime.WindowsRuntime')) {
+        $dll = Get-ChildItem "$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL\$lib" -Filter "$lib.dll" -Recurse |
+               Select-Object -First 1
+        $inputs += "/r:$($dll.FullName)"
+    }
+    $inputs += @('/r:System.Xml.Linq.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',
+                 "$PSScriptRoot\Versions.cs","$PSScriptRoot\VersionImport.cs",
+                 "$PSScriptRoot\RouterInfo.cs","$PSScriptRoot\ConsoleApp.cs")
     $name = 'LinkGauge-RouterInfo.exe'
     Invoke-RouterCompiler /win32icon:Router.ico "/out:$name" @inputs
-    if ($Test) {
+    if ($Test -or $TestOcr) {
         Invoke-RouterCompiler /main:RouterInfoTests /out:Tests.exe @inputs "$root\tests\RouterInfoTests.cs"
-        & "$work\Tests.exe"
+        if ($TestOcr) { & "$work\Tests.exe" --ocr }
+        else { & "$work\Tests.exe" }
         if ($LASTEXITCODE -ne 0) { throw 'Router Info tests failed' }
         $answers = @('m', 'Sample', 'Demo-100', 'A1', 'v2.3', '1', 's', '')
         $answers | & "$work\$name" | Out-Null
