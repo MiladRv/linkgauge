@@ -1,4 +1,4 @@
-"""Local data and UI integration for LinkGauge 3.8."""
+"""Local data and UI integration for LinkGauge 3.9."""
 import profile_config
 from datetime import datetime, timedelta
 from statistics import median, mean

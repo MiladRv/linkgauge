@@ -1,4 +1,4 @@
-"""Per-gateway identity cache and optional read-only Irancell dashboard."""
+"""Per-gateway profiles and optional local router windows."""
 import threading, subprocess, json, re, ipaddress
 import gateway as g, insights as x
 
@@ -11,6 +11,8 @@ status='Disconnected'
 static=('model','hardware','firmware')
 radio=('rssi','rsrp','sinr','rsrq')
 allowed=static+radio+('band','carrier','network','received','sent','signal','cpu','ram','storage')
+ARCHER='archer-c20'
+ARCHER_MENUS={'open','status','bands','wireless','guest','leases','reserve','statistics','limits','access','logs'}
 
 def same():
     try:
@@ -36,7 +38,7 @@ def close():
 def set_network(current,info):
     global net,profile,attempted_key
     with lock:
-        if current!=net:
+        if current!=net or profile.get('kind')!=info.get('kind'):
             close()
             net=current.copy()
             attempted_key=None
@@ -44,20 +46,51 @@ def set_network(current,info):
         if info.get('kind')=='irancell' and net.get('key'):
             saved=x.read('modem:'+net['key'],{})
             profile.update({k:saved[k] for k in (*static,'verifiedAt') if k in saved})
-        else:close()
+        elif info.get('kind')!=ARCHER:close()
 
 def view():
     with lock:
         out=dict(profile,status=status,autoSignIn=mode(),canConnect=bool(net.get('key')))
-        if status=='Connected':
+        if status=='Connected' or (profile.get('kind')==ARCHER and process is not None):
             for key,entry in live.items():
-                if x.now()-entry['at']<100:
+                if x.now()-entry['at']<100 or (profile.get('kind')==ARCHER and key=='overview'):
                     out.update(entry['values'])
                     out[key+'At']=entry['at']
         return out
 
+def accept_archer(data):
+    """Use session-only snapshots. Do not put Archer clients into home history."""
+    global status
+    state=data.get('state')
+    if state in ('Sign in','Unavailable','Open dashboard'):
+        status=state
+        if state=='Sign in':live.clear()
+        return
+    if state!='Connected' or data.get('page')!='archer':return
+    status='Connected'
+    now=x.now()
+    fields=data.get('fields',{})
+    if isinstance(fields,dict):
+        values={k:g.safe(fields[k]) for k in ('hardware','firmware')
+                if isinstance(fields.get(k),str) and re.search(r'\d',fields[k])}
+        if values:
+            live['overview']={'at':now,'values':{**live.get('overview',{}).get('values',{}),**values}}
+    for key,page in [('leases','devicelist'),('counters','statistics')]:
+        if not isinstance(data.get(key),list):continue
+        rows=[]
+        for item in data[key][:256]:
+            if not isinstance(item,dict):continue
+            ip=item.get('ip')
+            if not isinstance(ip,str) or not g.private(ip):continue
+            if key=='leases':
+                rows.append(dict(ip=ip,name=g.safe(item.get('name'))[:48]))
+            elif type(item.get('total'))==int and 0<=item['total']<10**15:
+                rows.append(dict(ip=ip,total=item['total']))
+        live[page]={'at':now,'values':{key:rows}}
+
 def accept(data):
     global status
+    if profile.get('kind')==ARCHER:return accept_archer(data)
     value=data.get('state')
     if value=='Loading':return
     if value in ('Sign in','Unavailable','Open dashboard','Signing in','Needs attention'):
@@ -118,9 +151,33 @@ def mode():
     if not path.is_file():return 'Off'
     return 'Needs attention' if path.with_suffix('.dpapi.pending').exists() else 'On'
 
+def start_view(action):
+    global process,status
+    folder=x.BASE/'router'
+    process=subprocess.Popen([str(folder/'ModemView.exe'),net['gateway'],net['key'],action],cwd=folder,
+        stdin=subprocess.PIPE,stdout=subprocess.PIPE,encoding='utf-8-sig',errors='replace',creationflags=0x08000000)
+    status='Opening'
+    threading.Thread(target=reader,args=(process,),daemon=True).start()
+
 def command(action,internal=False):
     global process,status,suppressed,attempted_key
     with lock:
+        if profile.get('kind')==ARCHER:
+            if action=='stop':
+                close()
+                return {'ok':True}
+            if x.boot or x.paused.is_set() or not same() or net.get('home'):
+                raise ValueError('Wait for the Archer C20 gateway to be detected.')
+            if action=='hide':
+                send('hide')
+                return {'ok':True}
+            if not isinstance(action,str) or action not in {'archer-'+menu for menu in ARCHER_MENUS}:
+                raise ValueError('Unsupported Archer C20 action.')
+            if process and process.poll() is None:
+                send(action)
+                return {'ok':True}
+            start_view(action)
+            return {'ok':True}
         if action=='stop':
             suppressed=True
             close()
@@ -145,11 +202,7 @@ def command(action,internal=False):
                 return {'ok':True}
             suppressed=False
             attempted_key=net['key']
-            folder=x.BASE/'router'
-            process=subprocess.Popen([str(folder/'ModemView.exe'),net['gateway'],net['key'],action],cwd=folder,
-                stdin=subprocess.PIPE,stdout=subprocess.PIPE,encoding='utf-8-sig',errors='replace',creationflags=0x08000000)
-            status='Opening'
-            threading.Thread(target=reader,args=(process,),daemon=True).start()
+            start_view(action)
         else:raise ValueError()
     return {'ok':True}
 

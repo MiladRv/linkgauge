@@ -191,12 +191,13 @@ def measure():
                 if net!=g.who() or generation!=x.epoch:
                     ident=None;continue
                 modems.set_network(net,profile)
-                check=start+(60 if profile.get('kind')=='generic' and not dev or home and not dev else 600)
+                check=start+(60 if not dev and (home or profile.get('kind') in ('generic','archer-c20')) else 600)
             info=m.wifi() if link=='Wi-Fi' else {}
             info.pop('home',None)
             now=int(time.time())
             gw_task=m.POOL.submit(m.ping,net['gateway']) if net else None
             cur=m.counters(dev) if dev else {}
+            wan={k:cur.get(k) for k in ('wan','physical','wanError')}
             reporting='Received' in cur and 'Sent' in cur
             if not reporting and net:
                 if dev:dev={};check=start+120
@@ -223,7 +224,7 @@ def measure():
                 for i,k in enumerate(keys):totals[i]+=(cur[k]-last[k])%2**64 if cur[k]>=last[k] else (cur[k]-last[k])%2**32
                 totals[2]+=dt
             keep=home and reporting
-            data={} if keep else dict(ppsIn=None,ppsOut=None,physical=None,wanError=None)
+            data={} if keep else dict(ppsIn=None,ppsOut=None,**wan)
             telemetry=dict(path=path,t=now,cur=cur,stamp=stamp,keep=keep,gw=gw,signal=signal,
                            link=link,down=down,up=up,source=network,identity=ident)
             if not keep and down is not None:
@@ -231,7 +232,7 @@ def measure():
                     if k in cur and k in last and cur[k]>=last[k]:data[field]=round((cur[k]-last[k])/dt,1)
             wall=now
             state.update(data)
-            state.update(t=now,gw=gw,wan=cur.get('wan'),down=down,up=up,link=link,
+            state.update(t=now,gw=gw,wan=wan['wan'],down=down,up=up,link=link,
                          wifi=info,signal=signal,ip=addr,home=home,reporting=reporting,error=False,scope=scope,sessionTotals=totals.copy())
             last,last_t=cur,stamp
             if net:

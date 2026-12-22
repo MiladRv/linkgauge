@@ -34,7 +34,7 @@ partial class RouterWindow : Form {
     }
     public RouterWindow(string name){
         invisible=name=="background";
-        Text="LinkGauge 3.8   |   TP-Link   ·   192.168.1.1";
+        Text="LinkGauge 3.9   |   TP-Link   ·   192.168.1.1";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Width=1240;Height=810;MinimumSize=new Size(880,560);
         StartPosition=FormStartPosition.CenterScreen;

@@ -62,11 +62,24 @@ A quiet connection can show **0 Kbps** and still score **95/100**. Use **Speed T
 | --- | --- |
 | Hotspot, Ethernet or Wi-Fi | Quality checks, history and adapter rates when Windows exposes a supported adapter. Gateway detection uses the local landing page and UPnP. |
 | Compatible UPnP gateway | WAN throughput if the gateway provides usable byte counters. Otherwise look for **PC**. |
+| [TP-Link Archer C20](#use-an-archer-c20) | Automatic model detection, WAN service indicators, session traffic, a private router window and shortcuts for compatible English menus. |
 | TP-Link TL-WR840N | Opt-in home profile with device tables, observed WAN usage, quota alerts and shortcuts to router settings. Per-device counters require the router's Traffic Statistics feature. |
 | Irancell modem with compatible dashboard | Select **Router → Connect modem** and sign in inside the app. Model, cellular metrics and DHCP leases depend on firmware and the dashboard layout. |
 | HP LaserJet M125nw | Optional status, page count and toner estimate on a configured TP-Link network. Missing readings display a dash. |
 
 A DHCP lease may remain after a device disconnects. Recorded usage is an estimate and may differ from an ISP bill. The application never installs router firmware.
+
+### Use an Archer C20
+
+1. Connect to the C20 by Wi-Fi or Ethernet. It must be the PC's active IPv4 gateway. LinkGauge recognizes **Archer_C20** and **Archer C20**. Keep `router.txt` reserved for a TL-WR840N.
+2. Open **Router**. Check the gateway, WAN services and traffic source. If the router advertises UPnP services but returns no usable byte counters, rates fall back to the PC adapter. An advertised **UPnP model number** such as `5.0` does not establish the hardware or firmware version.
+3. On a trusted network, select **Open router** and sign in directly to the local HTTP page. LinkGauge opens a private WebView2 window and does not store an Archer password or use saved credentials from another router. Open **Status** to pick up explicitly labeled versions on compatible pages.
+4. Use **Router → Router settings** for dual band, wireless, guest network, DHCP reservations, access control and other shortcuts. Changes require your action on the router's own page. If a menu differs, navigate manually.
+5. Choose **Devices → Open DHCP clients** or **Open statistics**. Leave the chosen table open for a few seconds. The app reads visible English tables with recognizable headers. A DHCP lease does not prove that a device is online. Statistics must be available on the router for totals to appear.
+
+The Archer adapter is experimental. Menu names follow [TP-Link's example C20 router-mode guide](https://www.tp-link.com/us/user-guides/Archer-C20_V5/chapter-4-configure-the-router-as-a-standard-wireless-router). Regional firmware, access-point mode and other layouts can differ. The integration was tested with simulated descriptions and pages. An actual C20 sign-in and device sync still need confirmation.
+
+Only the displayed table refreshes. Client rows expire after 100 seconds and are cleared on disconnect or a network change. C20 data stays separate from the TL-WR840N device history, monthly usage, printer and phone sharing features.
 
 ### Set up a TL-WR840N at 192.168.1.1
 

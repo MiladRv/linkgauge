@@ -61,7 +61,7 @@ try {
                         'quality.py','winlocal.py','index.html','app.js','style.css','logo.svg','pair.js')) {
         Copy-Item -LiteralPath "$root\engine\$file" -Destination $engine
     }
-    foreach ($file in @('irancell.js','tables.js')) {
+    foreach ($file in @('irancell.js','tables.js','archer.js')) {
         Copy-Item -LiteralPath "$root\engine\router\$file" -Destination $router
     }
     foreach ($file in $webFiles) {

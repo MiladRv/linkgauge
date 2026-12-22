@@ -66,6 +66,13 @@ def fetch(url,gw):
 def safe(value):
     return ' '.join(re.sub(r'[^\w .:+()/-]',' ',str(value or '')).split())[:72]
 
+def is_c20(name):
+    # Match the product name, not C20i, C20W, C200, or a UPnP revision.
+    return bool(re.fullmatch(r'(?:TP[- ]?Link\s+)?Archer[\s_-]*C20',safe(name),re.I))
+
+def archer(info):
+    info.update(kind='archer-c20',brand='TP-Link',model='Archer C20')
+
 def landing(data):
     raw=data.decode('utf-8','replace')
     info={}
@@ -77,7 +84,48 @@ def landing(data):
         info['page']=title
     name=re.search(r'\b(?:modelName|modelNumber|productModel|productName)\b["\x27]?\s*[:=]\s*["\x27]([A-Za-z0-9._ -]{3,48})["\x27]',raw,re.I)
     if name and re.search(r'[0-9]',name[1]):info['model']=safe(name[1])
+    if info.get('kind')!='irancell' and is_c20(info.get('model') or title):
+        archer(info)
     return info
+
+def descriptor(xml, location, net, info):
+    gw=net['gateway']
+    if not gateway_only(location,gw) or b'<!DOCTYPE' in xml.upper():return None
+    root=ET.fromstring(xml)
+    for el in root.iter():el.tag=el.tag.split('}')[-1]
+    device=root.find('device')
+    if device is None or 'InternetGatewayDevice:' not in device.findtext('deviceType',''):return None
+    model=safe(device.findtext('modelName'))
+    brand=safe(device.findtext('manufacturer'))
+    if net['home'] and model!='TL-WR840N':return None
+    if model:info['model']=model
+    if brand and not info.get('brand'):info['brand']=brand
+    if not net['home'] and info.get('kind')!='irancell':
+        if is_c20(info.get('model')) and (not brand or re.match(r'^TP[- ]?Link\b',brand,re.I)):
+            archer(info)
+            for key,tags in [('upnpModel',('modelNumber',)),('hardware',('hardwareVersion','hardwareRevision')),
+                             ('firmware',('firmwareVersion','softwareVersion'))]:
+                for tag in tags:
+                    value=safe(device.findtext(tag))
+                    if value:
+                        info[key]=value
+                        break
+        elif info.get('kind')=='archer-c20':
+            info.update(kind='generic',brand=brand)
+    services={}
+    for service in device.iter('service'):
+        typ=service.findtext('serviceType','')
+        path=service.findtext('controlURL','').strip()
+        if path and re.fullmatch(r'urn:schemas-upnp-org:service:(WANCommonInterfaceConfig|WANIPConnection|WANPPPConnection):[12]',typ):
+            endpoint=urljoin(location,path)
+            if gateway_only(endpoint,gw):services[typ.split(':')[-2]]=(endpoint,typ,gw)
+    if info.get('kind')=='archer-c20':
+        info['upnp']=True
+        info['wanCommon']='WANCommonInterfaceConfig' in services
+        info['wanService']=' / '.join(n for n in ('IP','PPP') if 'WAN'+n+'Connection' in services)
+    if 'WANIPConnection' not in services and 'WANPPPConnection' in services:
+        services['WANIPConnection']=services['WANPPPConnection']
+    return services
 
 def detect(net):
     gw=net['gateway']
@@ -101,23 +149,9 @@ def detect(net):
                 if peer[0]!=gw:continue
                 match=re.search(r'(?im)^location:\s*(\S+)',buf.decode(errors='ignore'))
                 if not match or not gateway_only(match[1],gw):continue
-                xml=fetch(match[1],gw)
-                if b'<!DOCTYPE' in xml.upper():continue
-                root=ET.fromstring(xml)
-                for el in root.iter():el.tag=el.tag.split('}')[-1]
-                device=root.find('device')
-                if device is None or 'InternetGatewayDevice:' not in device.findtext('deviceType',''):continue
-                model=safe(device.findtext('modelName'))
-                if net['home'] and model!='TL-WR840N':continue
-                if model:info['model']=model
-                brand=safe(device.findtext('manufacturer'))
-                if brand and not info.get('brand'):info['brand']=brand
-                for service in root.iter('service'):
-                    typ=service.findtext('serviceType','')
-                    if re.fullmatch(r'urn:schemas-upnp-org:service:(WANCommonInterfaceConfig|WANIPConnection|WANPPPConnection):[12]',typ):
-                        endpoint=urljoin(match[1],service.findtext('controlURL',''))
-                        if gateway_only(endpoint,gw):dev[typ.split(':')[-2]]=(endpoint,typ,gw)
-                if 'WANIPConnection' not in dev and 'WANPPPConnection' in dev:dev['WANIPConnection']=dev['WANPPPConnection']
+                parsed=descriptor(fetch(match[1],gw),match[1],net,info)
+                if parsed is None:continue
+                dev=parsed
                 break
     except Exception:pass
     return info,dev

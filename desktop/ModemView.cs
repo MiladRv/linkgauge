@@ -14,6 +14,14 @@ partial class ModemView:Form {
  readonly Button hide=new Button{Dock=DockStyle.Right,Width=100,Text="Hide"};
  readonly Button stop=new Button{Dock=DockStyle.Right,Width=125,Text="Disconnect"};
  string origin,script;bool busy,stopping,connected;int tick=0;
+ readonly bool archer;
+ string pendingMenu="";
+ bool expanded;
+ void OpenMenu(string cmd){
+  pendingMenu=cmd=="archer-open"?"":cmd.Substring("archer-".Length);
+  expanded=false;
+  Reveal();
+ }
  string[] pages={"overview","cellular","devicelist"};
  static void Say(string data){Console.WriteLine(data);Console.Out.Flush();}
  bool Allowed(string url){
@@ -27,19 +35,24 @@ partial class ModemView:Form {
  }
  public ModemView(string ip,string key,string mode){
   origin="http://"+ip;
-  Text="LinkGauge 3.8   |   Irancell   ·   "+ip;
+  archer=mode.StartsWith("archer-",StringComparison.Ordinal);
+  Text="LinkGauge 3.9   |   "+(archer?"TP-Link Archer C20":"Irancell")+"   ·   "+ip;
   Width=1180; Height=780;MinimumSize=new Size(810,515);StartPosition=FormStartPosition.CenterScreen;
   Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   var top=new Panel{Height=54,Dock=DockStyle.Top,Padding=new Padding(17,0,10,0),BackColor=Color.FromArgb(21,32,40)};
   label.Text="Sign in directly to Irancell to sync modem readings. Choose Auto sign-in for background sync.";
-  top.Controls.Add(label);top.Controls.Add(hide);top.Controls.Add(stop);InitSignIn(ip,key,mode,top);
+  top.Controls.Add(label);top.Controls.Add(hide);top.Controls.Add(stop);
+  if(archer){
+   label.Text="Sign in directly on your Archer C20. Open Status or DHCP Clients List to sync.";
+   pendingMenu=mode=="archer-open"?"":mode.Substring("archer-".Length);
+  }else InitSignIn(ip,key,mode,top);
   web.Dock=DockStyle.Fill;Controls.Add(web);Controls.Add(top);
   hide.Click+=(s,e)=>Hide();stop.Click+=(s,e)=>End();
   Shown+=async (sender,ev)=>{
    try{
     if(automatic)Hide();
-    script=File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"irancell.js"));
-    var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LinkGauge","IrancellView");
+    script=File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,archer?"archer.js":"irancell.js"));
+    var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LinkGauge",archer?"ArcherView":"IrancellView");
     var env=await CoreWebView2Environment.CreateAsync(null,path);
     var opts=env.CreateCoreWebView2ControllerOptions();opts.IsInPrivateModeEnabled=true;
     await web.EnsureCoreWebView2Async(env,opts);
@@ -58,16 +71,43 @@ partial class ModemView:Form {
     await Task.Run(()=>{while(!stopping){
      string cmd=Console.ReadLine()??"close";
      if(stopping||IsDisposed)return;
-     BeginInvoke(new Action(()=>{if(cmd=="close")End();else if(cmd=="show")Reveal();else if(cmd=="configure")Configure();else if(cmd=="hide")Hide();}));
+     BeginInvoke(new Action(()=>{
+      if(cmd=="close")End();
+      else if(cmd=="show")Reveal();
+      else if(cmd=="hide")Hide();
+      else if(archer && cmd.StartsWith("archer-",StringComparison.Ordinal))OpenMenu(cmd);
+      else if(!archer && cmd=="configure")Configure();
+     }));
      if(cmd=="close")return;
     }});
-   }catch{Say("{\"state\":\"Unavailable\"}");label.Text="Unable to open the modem dashboard.";}
+   }catch{Say("{\"state\":\"Unavailable\"}");label.Text="Unable to open the modem dashboard.";if(archer)End();}
   };
+ }
+ async Task ReadArcher(){
+  string menu=pendingMenu;
+  if(!System.Text.RegularExpressions.Regex.IsMatch(menu,@"\A[a-z]*\z"))return;
+  var result=await web.ExecuteScriptAsync("("+script+")('"+menu+"',"+(expanded?"true":"false")+")");
+  if(stopping||menu!=pendingMenu||String.IsNullOrEmpty(result)||result=="null"||result.Length>65000)return;
+  if(result.Contains("\"state\":\"Sign in\"")){
+   label.Text="Sign in on your router. Passwords are not saved by LinkGauge.";Say(result);return;
+  }
+  if(result.Contains("\"state\":\"Open dashboard\"")){
+   label.Text="Open Status, DHCP Clients List or Statistics on the router.";Say(result);return;
+  }
+  if(result.Contains("\"state\":\"Expand\"")&&!expanded){expanded=true;return;}
+  pendingMenu="";
+  if(result.Contains("\"state\":\"Opening\"")){label.Text="Opening router menu…";return;}
+  if(!result.Contains("\"state\":\"Connected\"")){
+   label.Text="Menu not found. Select it manually in the router.";Say("{\"state\":\"Unavailable\"}");return;
+  }
+  label.Text="Archer C20   /   Reading visible status and device tables. Review and apply settings on the router.";
+  Say(result);
  }
  async Task Poll(){
   if(stopping||busy||web.Source==null||!Allowed(web.Source.AbsoluteUri))return;
   busy=true;
   try{
+   if(archer){await ReadArcher();return;}
    if(waiting&&(DateTime.UtcNow-sentAt).TotalSeconds>25)Failed();
    var result=await web.ExecuteScriptAsync("("+script+")()");
    if(stopping||String.IsNullOrEmpty(result)||result=="null"||result.Length>65000)return;

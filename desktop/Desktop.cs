@@ -11,7 +11,7 @@ using Microsoft.Web.WebView2.WinForms;
 using System.Reflection;
 [assembly:AssemblyTitle("LinkGauge")]
 [assembly:AssemblyProduct("LinkGauge")]
-[assembly:AssemblyVersion("3.8.0.0")]
+[assembly:AssemblyVersion("3.9.0.0")]
 class Desktop : Form {
  const string Product="LinkGauge", RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
  static string root=AppDomain.CurrentDomain.BaseDirectory;
@@ -66,7 +66,7 @@ class Desktop : Form {
   if(ready&&web==null)LoadPanel();
  }
  void RefreshStatus(){
-  tray.Text=Product+" 3.8 · "+(!ready?"Starting":paused?"Paused":"Monitoring");
+  tray.Text=Product+" 3.9 · "+(!ready?"Starting":paused?"Paused":"Monitoring");
   pause.Text=paused?"Resume Monitoring":"Pause Monitoring";
   pause.Enabled=ready;phoneButton.Enabled=ready&&!paused&&!preview;
   phoneButton.Text=phone==null?"Phone Access…":"Show Phone Link";
@@ -240,7 +240,7 @@ class Desktop : Form {
   base.OnFormClosing(e);
  }
  Desktop(bool hidden){
-  background=hidden;Text=Product+" 3.8"+(preview?" · Preview":"");Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+  background=hidden;Text=Product+" 3.9"+(preview?" · Preview":"");Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   StartPosition=FormStartPosition.CenterScreen;Size=new Size(Math.Min(Screen.PrimaryScreen.WorkingArea.Width,1300),Math.Min(Screen.PrimaryScreen.WorkingArea.Height,875));
   MinimumSize=new Size(670,510);BackColor=Color.FromArgb(14,17,21);
   widget=new QualityWidget(Path.Combine(profile,preview?"preview-widget.ini":"widget.ini"),Normal);

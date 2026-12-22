@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:AssemblyTitle("LinkGauge Setup")]
 [assembly:AssemblyProduct("LinkGauge")]
-[assembly:AssemblyVersion("3.8.0.0")]
+[assembly:AssemblyVersion("3.9.0.0")]
 class Setup {
  const string Name="LinkGauge",RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run",UnKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LinkGauge3";
  static readonly string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -36,7 +36,7 @@ class Setup {
    if(!install&&!File.Exists(link))continue;
    dynamic sc=sh.CreateShortcut(link);
    if(File.Exists(link)&&!String.Equals((string)sc.TargetPath,exe,StringComparison.OrdinalIgnoreCase))continue;
-   if(install){sc.TargetPath=exe;sc.Description=Name+" 3.8";sc.WorkingDirectory=folder;sc.IconLocation=exe+",0";sc.Save();}
+   if(install){sc.TargetPath=exe;sc.Description=Name+" 3.9";sc.WorkingDirectory=folder;sc.IconLocation=exe+",0";sc.Save();}
    else File.Delete(link);
   }
  }
@@ -80,7 +80,7 @@ class Setup {
    try{MoveAfterShutdown(stage,folder);}catch{if(update)MoveAfterShutdown(backup,folder);throw;}
    Shortcuts(true);
    using(var k=Registry.CurrentUser.CreateSubKey(UnKey)){
-    k.SetValue("DisplayName",Name);k.SetValue("DisplayVersion","3.8.0");k.SetValue("InstallLocation",folder);
+    k.SetValue("DisplayName",Name);k.SetValue("DisplayVersion","3.9.0");k.SetValue("InstallLocation",folder);
     k.SetValue("DisplayIcon",exe);k.SetValue("UninstallString",Q(uninstall));k.SetValue("NoModify",1);k.SetValue("NoRepair",1);
     k.SetValue("EstimatedSize",(int)(Directory.GetFiles(folder,"*",SearchOption.AllDirectories).Sum(f=>new FileInfo(f).Length)/1024));
    }
@@ -133,7 +133,7 @@ class Setup {
      string temp=Path.Combine(Path.GetTempPath(),"LinkGauge-Remove-"+Guid.NewGuid().ToString("N")+".exe");
      File.Copy(Application.ExecutablePath,temp);Process.Start(temp,"--remove");
 #else
-     if(!quiet&&MessageBox.Show("Install LinkGauge 3.8 for this Windows account?\n\nSetup adds Desktop and Start menu shortcuts and preserves your startup preference. The app starts at sign-in by default. An update closes the running copy.\n\n"+folder,Name+" Setup",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return 0;
+     if(!quiet&&MessageBox.Show("Install LinkGauge 3.9 for this Windows account?\n\nSetup adds Desktop and Start menu shortcuts and preserves your startup preference. The app starts at sign-in by default. An update closes the running copy.\n\n"+folder,Name+" Setup",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return 0;
      Install();
 #endif
     }finally{mutex.ReleaseMutex();}

@@ -135,7 +135,49 @@ function autoModem(m,active,ok){
  <div class="actions">${!ok&&(!saved||attention)?btn('modem:configure',attention?'Update sign-in':'Set up auto sign-in','primary'):''}${saved||m.autoSignIn==='Needs attention'?btn('modem:forget','Forget Irancell sign-in','bad'):''}</div>
  <p>${attention?'Automatic attempts stopped. Check the modem login and update the saved sign-in.':saved?'Windows protects the saved sign-in for this modem. Disconnect stops sync until you reconnect or restart the app.':ok?'Disconnect to set up automatic sign-in.':"Only enable on your trusted network. This modem uses HTTP."}</p>`
 }
+const isArcher=()=>d.modem?.kind==='archer-c20'
+function archerButton(menu,label,style=''){
+ return !d.paused&&d.modem.canConnect?btn('modem:archer-'+menu,label,style):''
+}
+function archerCard(){
+ const m=d.modem, active=m.status!=='Disconnected'
+ return `<article>${topRow('TP-Link Archer C20',flag(active?m.status:'Detected',m.status==='Connected'?'ok':'muted'))}
+ ${row('Gateway',m.gateway)}${row('Connection',d.link)}${row('Traffic source',sourceName())}
+ ${row('UPnP model number',m.upnpModel)}${row('Hardware version',m.hardware)}${row('Firmware version',m.firmware)}
+ <div class="actions">${archerButton('open',active?'Show router':'Open router','primary')+archerButton('status','Status')}
+ ${active?btn('modem:hide','Hide')+btn('modem:stop','Disconnect','bad'):''}</div>
+ <p>${!m.canConnect?'Waiting for Windows to identify the gateway.':d.paused?'Resume monitoring to open the router.':'Sign in on the router and open Status to read versions. The UPnP number alone cannot identify a hardware revision.'}</p></article>`
+}
+function archerRouter(){
+ const m=d.modem
+ const groups=[
+  ['Wireless', [['bands','Dual band selection'],['wireless','Basic settings'],['guest','Guest network']]],
+  ['DHCP and traffic', [['leases','DHCP clients'],['reserve','Address reservations'],['statistics','Traffic statistics']]],
+  ['Administration', [['limits','Bandwidth control'],['access','Access control'],['logs','System log']]]
+ ]
+ return archerCard()+`<article>${topRow('WAN status',flag(d.reporting?'Reporting':d.scope==='laptop'?'PC rates':'Unavailable',d.reporting?'ok':'muted'))}
+ ${row('UPnP gateway',m.upnp?'Available':'Not detected')}
+ ${row('WAN common interface',m.wanCommon?'Advertised':'Not detected')}
+ ${row('Connection service',m.wanService||'Not detected')}
+ ${row('WAN connection',d.wan)}${row('Physical link',d.physical)}
+ ${row('Last WAN error',d.wanError==='ERROR_NONE'?'None':d.wanError)}
+ <p>${d.reporting?'Live rates cover the router’s WAN connection.':'The router did not return both byte counters. Check the traffic source before comparing rates.'}</p></article>
+ <article class="full">${topRow('Router settings',more('devices','Device tables'))}
+ <p>Use only on your trusted network. The router uses HTTP. Sign in directly in the private window. LinkGauge does not save Archer passwords. Review and apply any changes on the router itself.</p>
+ ${groups.map(([title,items])=>`<div class="entry"><h3>${title}</h3><div class="actions">${items.map(([key,title])=>archerButton(key,title)).join('')}</div></div>`).join('')}
+ <p>Shortcuts match English menus when available. If the layout differs, use Open router and select the page manually.</p></article>`
+}
+function archerDevices(){
+ const m=d.modem
+ return archerCard()+usageCard()+`<article class="full">${topRow('DHCP clients',archerButton('leases','Open DHCP clients','primary'))}
+ ${table(['Device','Local address','Observation'],(m.leases||[]).map(o=>[esc(o.name||'Unnamed device'),esc(o.ip),flag(o.ip===d.ip?'This computer':'DHCP lease','muted')]),m.devicelistAt?'No active leases were listed.':'Open DHCP Clients List in the TP-Link window. Waiting for a supported table.')}
+ <p>${m.devicelistAt?'Read at '+time(m.devicelistAt)+'. ':''}A lease can remain after the device disconnects.</p></article>
+ <article class="full">${topRow('Per-device traffic',archerButton('statistics','Open statistics'))}
+ ${table(['Local address','Total traffic'],(m.counters||[]).map(o=>[esc(o.ip),bytes(o.total)]),'Open System Tools → Statistics. Only recognized total byte columns are shown.')}
+ <p>${m.statisticsAt?'Read at '+time(m.statisticsAt)+'. ':''}Totals depend on router statistics. Only the open table refreshes. Readings expire after 100 seconds or when disconnected.</p></article>`
+}
 function modemCard(){
+ if(isArcher())return archerCard()
  const m=d.modem||{},active=m.status&&m.status!=='Disconnected',ir=m.kind==='irancell',ok=m.status==='Connected'
  return `<article>${topRow('Current gateway',flag(ir?m.status:m.gateway?'Detected':'Waiting',ok?'ok':'muted'))}
  <div class="entry">${tile('router',[m.brand,m.model].filter(Boolean).join(' ')||m.page||'Gateway',m.gateway||'No supported local gateway')}</div>
@@ -158,6 +200,7 @@ function cellularCard(){
  <p>${m.cellularAt?'These readings describe the mobile link between the modem and the cell tower.':'Waiting for the modem’s Cellular Network screen.'}</p></article>`
 }
 function modemPage(){
+ if(isArcher())return archerRouter()
  const m=d.modem||{}
  if(m.kind!=='irancell')return modemCard()+usageCard()
  return modemCard()+cellularCard()+`<article>${topRow('Modem resources',m.overviewAt?flag(time(m.overviewAt)):'')}
@@ -169,6 +212,7 @@ function modemPage(){
  <p>${/tf[- ]?i60\s*e1/i.test(m.model||'')?'System → Maintenance accepts a local file. ':''}Confirm the exact model and hardware revision with Irancell before installing an update. This app never flashes firmware.</p></article>`
 }
 function leasePage(){
+ if(isArcher())return archerDevices()
  const m=d.modem||{}
  return modemCard()+usageCard()+`<article class="full">${topRow('DHCP leases',m.devicelistAt?flag(time(m.devicelistAt)):'')}
  ${table(['Device name','Local address','Connection'],(m.leases||[]).map(o=>[esc(o.name||'Unnamed device'),esc(o.ip),o.ip===d.ip?flag('This laptop'):'DHCP lease']),m.unparsed?'The modem returned an unfamiliar table format.':m.devicelistAt?'No leases reported.':m.kind==='irancell'?'Waiting for the Irancell device list.':'The current gateway does not expose a supported device list.')}
@@ -221,6 +265,7 @@ function histogram(values){
 }
 const hours=(data,metric)=>Array.from({length:24},(_,i)=>{let r=data.find(a=>+a[0]===i);return [String(i).padStart(2,'0')+':00',r?.[metric],0,!r?'No data':metric===2?fmt(r[2])+' Mbps':ms(r[1])+' · '+pct(r[2])+' missed']})
 function usage(){
+ if(isArcher())return usageCard()+traffic()+`<article class="full">${topRow('Archer C20',more('devices','Per-device traffic'))}<p>Archer usage is measured for this session. Monthly quotas and saved WAN totals belong to the configured TL-WR840N.</p></article>`
  if(!d.home)return usageCard()+traffic()+'<article class="full">'+topRow('TP-Link history')+'<p>Monthly usage and quota alerts are limited to your TP-Link WAN counters. Your saved usage will be available when you reconnect. '+more('reports','Weekly report')+'</p></article>'
  let s=d.summary,t=s.month,peak=s.hours.filter(a=>a[3]>=60).sort((a,b)=>b[2]-a[2])[0]
  let days=Array.from({length:7},(_,i)=>{let dt=new Date();dt.setDate(dt.getDate()-6+i);let day=dt.toLocaleDateString('sv-SE'),v=s.days.find(r=>r[0]===day);return [dt.toLocaleDateString('en-GB',{weekday:'short'}),v?.[1],v?.[2],v?bytes(v[1]+v[2]):'No data']})
@@ -293,20 +338,20 @@ function weekRows(s){
 function reports(){
  let s=d.summary
  return cards([['history','Checks',s.count.toLocaleString('en-US'),'Last 7 days'],['health','Pass rate',s.count?pct(+(100-100*s.failures/s.count).toFixed(2)):'—','Recorded checks'],['alerts','Interruptions',s.incidents,'Last 7 days'],['usage','Downtime',dur(s.downtime),'Observed estimate']])+
- `<article class="full">${topRow('Weekly network report','<span class="muted">Last seven calendar days</span>')}${table(['Date','Checks','Failed','Mean latency','Failed checks','Download','Upload','Measured'],weekRows(s).map(r=>[r[0],r[1],r[2],ms(r[3]),pct(r[4]),bytes(r[5]),bytes(r[6]),dur(r[7]||0)]))}<div class="actions"><button class="btn primary" data-op="weekly">Weekly CSV</button><button class="btn" data-op="csv">Raw samples · 7 days</button><button class="btn" data-op="print">Print / Save PDF</button></div><p>Traffic columns cover TP-Link WAN only. Connection checks include all networks. History covers periods when the monitor was running. From version 3.6, a failed check means all available probes failed. Earlier versions counted missed primary pings.</p></article>
- <article class="full">${topRow('Week by day')}${histogram(weekRows(s).reverse().map(v=>[v[0],v[5],v[6],v[5]!=null?bytes(v[5]+v[6]):'No data']))}<p>TP-Link download in green, upload in blue. ${more('usage','Detailed usage')}</p></article>`
+ `<article class="full">${topRow('Weekly network report','<span class="muted">Last seven calendar days</span>')}${table(['Date','Checks','Failed','Mean latency','Failed checks','Download','Upload','Measured'],weekRows(s).map(r=>[r[0],r[1],r[2],ms(r[3]),pct(r[4]),bytes(r[5]),bytes(r[6]),dur(r[7]||0)]))}<div class="actions"><button class="btn primary" data-op="weekly">Weekly CSV</button><button class="btn" data-op="csv">Raw samples · 7 days</button><button class="btn" data-op="print">Print / Save PDF</button></div><p>Traffic columns cover TL-WR840N WAN only. Connection checks include all networks. History covers periods when the monitor was running. From version 3.6, a failed check means all available probes failed. Earlier versions counted missed primary pings.</p></article>
+ <article class="full">${topRow('Week by day')}${histogram(weekRows(s).reverse().map(v=>[v[0],v[5],v[6],v[5]!=null?bytes(v[5]+v[6]):'No data']))}<p>TL-WR840N download in green, upload in blue. ${more('usage','Detailed usage')}</p></article>`
 }
 function alerts(){return `<article class="full">${topRow('Notifications',btn('seen','Mark all read'))}${d.alerts.map(o=>`<div class="entry ${o.seen?'':'pending'}"><div><h3>${esc(o.kind)}</h3><small>${esc(o.msg)}</small></div><span class="muted nowrap">${stamp(o.t)}</span></div>`).join('')||'<p>No alerts yet.</p>'}<p class="note">Latest 100 events. Manage Windows notifications in Settings.</p></article>`}
 function settings(){
  const p=d.settings,field=(k,t,min,max,step=1)=>`<label>${t}<input name="${k}" type="number" value="${p[k]}" min="${min}" max="${max}" step="${step}" required></label>`
  return `<article><form id="prefs"><fieldset style="border:0;padding:0;margin:0" ${!local?'disabled':''}>${topRow('Usage and thresholds')}${field('cap','Monthly limit · GB',0,1000000,.01)}${field('limit','Usage alert · %',1,100)}${field('warnPing','High ping · ms',5,5000)}
- <p>TP-Link WAN only. Set the monthly limit to zero to disable quota alerts. The limit applies to recorded network traffic and does not throttle devices.</p><h2>Windows notifications</h2>${[['alerts','Enable desktop notifications'],['outage','Outages and high latency'],['unknown','New devices'],['printer','Printer and toner alerts']].map(([k,t])=>`<label>${t}<input name="${k}" type="checkbox" ${p[k]?'checked':''}></label>`).join('')}
+ <p>TL-WR840N WAN only. Set the monthly limit to zero to disable quota alerts. The limit applies to recorded network traffic and does not throttle devices.</p><h2>Windows notifications</h2>${[['alerts','Enable desktop notifications'],['outage','Outages and high latency'],['unknown','New devices'],['printer','Printer and toner alerts']].map(([k,t])=>`<label>${t}<input name="${k}" type="checkbox" ${p[k]?'checked':''}></label>`).join('')}
  <p>Events stay in Alerts even if desktop notifications are off.</p>${local?'<button class="btn primary" type="submit">Save settings</button>':''}</fieldset></form></article>
  <article>${topRow('Local monitor')}${row('At sign-in',d.startup.login?'Enabled':'Not registered')}${row('Running mode',d.startup.session)}${row('Sample interval','10 seconds')}${row('Network history','45 days')}${row('Device events','90 days')}
  <p>Close the dashboard to free memory while monitoring continues. Right-click the tray icon to show or hide the Internet widget. Enable automatic sign-in below to run device sync in the background.</p>
  <div class="actions">${desktopButton('widget','Toggle widget')}${desktopButton('startup',d.startup.login?'Turn off at sign-in':'Run at sign-in')}${desktopButton(d.paused?'resume':'pause',d.paused?'Resume monitoring':'Pause monitoring')}${btn('stop','Exit app','bad')}</div></article>
- <article class="full">${topRow('TP-Link sign-in',flag(d.autoRouter||'Off',d.autoRouter==='On'?'ok':'muted'))}<p>${d.autoRouter==='Needs attention'?'Sign-in was not confirmed. Automatic retries are paused. ':''}On your home network, the desktop app can sign in to TP-Link and keep device tables updated without showing a window. The router uses HTTP. Windows protects the saved password for this account. Use only on a trusted network.</p>${signInOptions()}${d.home?`<div class="actions">${btn('router:sync','Show TP-Link & sync')}${btn('router:hide','Hide window')}${btn('router:disconnect','Stop sync')}</div>`:'<p>TP-Link sign-in is suspended on this network.</p>'}</article>
- <article class="full">${topRow('Phone access')}<p>Open a private, read-only view for 30 minutes from the desktop app. Use only on trusted home Wi-Fi. Traffic uses unencrypted HTTP.</p><div class="actions">${d.home?desktopButton('phone','Phone access','primary'):'TP-Link only'}${desktopButton('browser','Open in Chrome')}</div></article>`
+ <article class="full">${topRow('TL-WR840N sign-in',flag(d.autoRouter||'Off',d.autoRouter==='On'?'ok':'muted'))}<p>${d.autoRouter==='Needs attention'?'Sign-in was not confirmed. Automatic retries are paused. ':''}On your home network, the desktop app can sign in to your TL-WR840N and keep device tables updated without showing a window. The router uses HTTP. Windows protects the saved password for this account. Use only on a trusted network.</p>${signInOptions()}${d.home?`<div class="actions">${btn('router:sync','Show TP-Link & sync')}${btn('router:hide','Hide window')}${btn('router:disconnect','Stop sync')}</div>`:'<p>TL-WR840N sign-in is suspended on this network.</p>'}</article>
+ <article class="full">${topRow('Phone access')}<p>Open a private, read-only view for 30 minutes from the desktop app. Use only on trusted home Wi-Fi. Traffic uses unencrypted HTTP.</p><div class="actions">${d.home?desktopButton('phone','Phone access','primary'):'TL-WR840N only'}${desktopButton('browser','Open in Chrome')}</div></article>`
 }
 function toast(t){$('#toast').textContent=t;$('#toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').hidden=true,4200)}
 function deviceTrend(id){
@@ -362,7 +407,7 @@ function render(){
  $('#live').className=d.paused?'warn':old?'warn':'ok'
  $('#live').textContent=d.paused?'Paused':(old?'Last sample ':'Updated ')+time(d.t)
  notice(d.paused?'Monitoring paused. These are the last recorded readings. Resume from the system tray or desktop settings.':old?'Readings are stale. Check the local monitor.':alerting?'Internet unreachable on consecutive checks. Verify your network and upstream connection.':!d.home?(d.modem?.gateway?'':'Internet monitoring works without a supported gateway.'):'')
- document.title=(alerting?'Offline · ':'')+'LinkGauge 3.8'
+ document.title=(alerting?'Offline · ':'')+'LinkGauge 3.9'
  $('#bell').classList.toggle('u',d.alerts.some(a=>!a.seen))
  $('#footer').textContent=local?'Local only · 10s checks':'Read-only phone view'
  if(tab==='settings'&&$('#prefs')&&$('#prefs').dataset.mode===String(d.home)+String(d.paused)+d.startup.login+d.autoRouter)return
